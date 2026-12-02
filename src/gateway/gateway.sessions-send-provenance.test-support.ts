@@ -407,8 +407,37 @@ beforeAll(async () => {
   );
   const endpoint = await startProviderAndSink();
   const sinkPlugin = await writeSinkPlugin(workspace, `${endpoint}/sink`);
-  const provider = buildMockOpenAiResponsesProvider(`${endpoint}/v1`, "proof-model");
+  const liveModel = process.env.OPENCLAW_OWNER_FOLLOWUP_LIVE_MODEL?.trim();
+  const provider = liveModel
+    ? {
+        providerId: "openai",
+        modelRef: `openai/${liveModel}`,
+        config: {
+          api: "openai-responses" as const,
+          apiKey: { source: "env" as const, provider: "default", id: "OPENAI_API_KEY" },
+          baseUrl: "https://api.openai.com/v1",
+          agentRuntime: { id: "openclaw" as const },
+          models: [
+            {
+              id: liveModel,
+              name: liveModel,
+              input: ["text" as const],
+              reasoning: true,
+              contextWindow: 128_000,
+              maxTokens: 2048,
+            },
+          ],
+        },
+      }
+    : buildMockOpenAiResponsesProvider(`${endpoint}/v1`, "proof-model");
   const cfg: OpenClawConfig = {
+    ...(liveModel
+      ? {
+          secrets: {
+            providers: { default: { source: "env" as const, allowlist: ["OPENAI_API_KEY"] } },
+          },
+        }
+      : {}),
     agents: {
       ownership: "explicit",
       defaults: {
@@ -433,7 +462,7 @@ beforeAll(async () => {
       providers: {
         [provider.providerId]: {
           ...provider.config,
-          request: { allowPrivateNetwork: true },
+          request: { allowPrivateNetwork: !liveModel },
         },
       },
     },
@@ -454,6 +483,9 @@ beforeAll(async () => {
     },
     tools: {
       profile: "messaging",
+      ...(liveModel
+        ? { allow: ["sessions_spawn", "sessions_send", "sessions_yield", "message"] }
+        : {}),
       toolSearch: false,
       codeMode: false,
       toolsBySender: { "id:guest": { deny: ["message"] } },
