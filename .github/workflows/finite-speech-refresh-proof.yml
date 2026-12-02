@@ -16,19 +16,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 6ad3633eac437581f5438a848799832ae22eb16a
+          ref: b91bb6df55f9b320eef938420ea5b4d47f317c59
           persist-credentials: false
       - name: Verify exact PR source
-        run: test "$(git rev-parse HEAD)" = 6ad3633eac437581f5438a848799832ae22eb16a
+        run: test "$(git rev-parse HEAD)" = b91bb6df55f9b320eef938420ea5b4d47f317c59
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
-      - name: Six focused suites
+      - name: Focused speech suites and cold-catalog regression
         shell: bash
         run: |
           set -euo pipefail
           export no_proxy="$NO_PROXY"
-          pnpm test src/realtime-transcription/finite-session.test.ts src/realtime-transcription/utterance-runtime.test.ts src/realtime-transcription/websocket-session.test.ts extensions/elevenlabs/finite-runtime.test.ts extensions/elevenlabs/realtime-transcription-provider.test.ts src/plugins/registry-runtime-facades.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/focused.log"
+          pnpm test src/plugins/contracts/capability-catalog.contract.test.ts src/realtime-transcription/finite-session.test.ts src/realtime-transcription/utterance-runtime.test.ts src/realtime-transcription/websocket-session.test.ts extensions/elevenlabs/finite-runtime.test.ts extensions/elevenlabs/realtime-transcription-provider.test.ts src/plugins/registry-runtime-facades.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/focused.log"
       - name: Built Gateway progressive streaming and cancellation
         shell: bash
         run: |
