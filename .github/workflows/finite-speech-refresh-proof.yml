@@ -1,0 +1,47 @@
+name: Finite speech Gateway proof
+on:
+  push:
+    branches: [proof/finite-stt-refresh-20261202]
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.repository == 'lordratner/openclaw'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      NO_PROXY: localhost,127.0.0.1,::1
+      no_proxy: localhost,127.0.0.1,::1
+      OPENCLAW_VITEST_RUNTIME: node
+      OPENCLAW_DEBUG_PROXY_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 6ad3633eac437581f5438a848799832ae22eb16a
+          persist-credentials: false
+      - name: Verify exact PR source
+        run: test "$(git rev-parse HEAD)" = 6ad3633eac437581f5438a848799832ae22eb16a
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: 'false'
+      - name: Six focused suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm test src/realtime-transcription/finite-session.test.ts src/realtime-transcription/utterance-runtime.test.ts src/realtime-transcription/websocket-session.test.ts extensions/elevenlabs/finite-runtime.test.ts extensions/elevenlabs/realtime-transcription-provider.test.ts src/plugins/registry-runtime-facades.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/focused.log"
+      - name: Built Gateway progressive streaming and cancellation
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm test:e2e:gateway test/e2e/qa-lab/media/finite-transcription.e2e.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/gateway.log"
+          git rev-parse HEAD > "$RUNNER_TEMP/finite-speech-receipt.txt"
+          grep -E 'Test Files|Tests |Duration' "$RUNNER_TEMP/focused.log" >> "$RUNNER_TEMP/finite-speech-receipt.txt"
+          grep -F 'FINITE_STT_GATEWAY_PROOF' "$RUNNER_TEMP/gateway.log" >> "$RUNNER_TEMP/finite-speech-receipt.txt"
+          grep -E 'Test Files|Tests |Duration' "$RUNNER_TEMP/gateway.log" >> "$RUNNER_TEMP/finite-speech-receipt.txt"
+          cat "$RUNNER_TEMP/finite-speech-receipt.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve exact-head receipt
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: finite-speech-receipt
+          path: ${{ runner.temp }}/finite-speech-receipt.txt
+          if-no-files-found: error
