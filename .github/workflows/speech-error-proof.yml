@@ -2,7 +2,7 @@ name: Speech error metadata proof
 
 on:
   push:
-    branches: [proof/speech-error-metadata-20261031]
+    branches: [proof/speech-metadata-refresh-20261202]
   workflow_dispatch:
 
 permissions:
@@ -21,10 +21,13 @@ jobs:
       matrix:
         include:
           - component: stt
-            head: 666c2a5e07828b84ecb39740a2b6d2d7d9a80f53
+            head: 82f42596f797f58ed135791d02932d03b582850e
+          - component: tts
+            head: 6b7b8bd6b509fb7f54ee5e3672e2cdb13e16ccba
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
       OPENCLAW_VITEST_RUNTIME: node
+      SPEECH_PROOF_BASE: 41bc11f5663435bbea19d2124c49a7bcf1de17fd
     steps:
       - name: Checkout exact published PR head and parent
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

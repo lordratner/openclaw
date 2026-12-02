@@ -14,13 +14,14 @@ root = Path.cwd()
 out = root / ".speech-proof-results"
 out.mkdir(exist_ok=True)
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-base = subprocess.check_output(["git", "rev-parse", "HEAD^"], text=True).strip()
+base = os.environ["SPEECH_PROOF_BASE"]
+assert subprocess.check_output(["git", "rev-parse", "HEAD^2"], text=True).strip() == base, "Base must be the integrated upstream parent"
 source_files = {
     "tts": ["src/tts/tts-synthesis-support.ts", "src/tts/tts-runtime-types.ts"],
     "stt": ["extensions/elevenlabs/realtime-transcription-provider-factory.ts", "src/realtime-transcription/websocket-session.ts"],
 }[component]
 tests = {
-    "tts": [("src/tts/tts-runtime-fallbacks.test.ts", "preserves HTTP failure classification", 3)],
+    "tts": [("src/tts/tts-runtime-routing.test.ts", "preserves HTTP failure classification", 3)],
     "stt": [
         ("extensions/elevenlabs/realtime-transcription-provider.test.ts", "reports provider errors exactly once", 2),
         ("src/realtime-transcription/websocket-session.test.ts", "reports pre-ready close failures", 1),
