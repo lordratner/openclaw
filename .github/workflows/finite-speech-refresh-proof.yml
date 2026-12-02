@@ -11,7 +11,6 @@ jobs:
     timeout-minutes: 50
     env:
       NO_PROXY: localhost,127.0.0.1,::1
-      no_proxy: localhost,127.0.0.1,::1
       OPENCLAW_VITEST_RUNTIME: node
       OPENCLAW_DEBUG_PROXY_ENABLED: '0'
     steps:
@@ -28,11 +27,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export no_proxy="$NO_PROXY"
           pnpm test src/realtime-transcription/finite-session.test.ts src/realtime-transcription/utterance-runtime.test.ts src/realtime-transcription/websocket-session.test.ts extensions/elevenlabs/finite-runtime.test.ts extensions/elevenlabs/realtime-transcription-provider.test.ts src/plugins/registry-runtime-facades.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/focused.log"
       - name: Built Gateway progressive streaming and cancellation
         shell: bash
         run: |
           set -euo pipefail
+          export no_proxy="$NO_PROXY"
           pnpm test:e2e:gateway test/e2e/qa-lab/media/finite-transcription.e2e.test.ts --maxWorkers=1 | tee "$RUNNER_TEMP/gateway.log"
           git rev-parse HEAD > "$RUNNER_TEMP/finite-speech-receipt.txt"
           grep -E 'Test Files|Tests |Duration' "$RUNNER_TEMP/focused.log" >> "$RUNNER_TEMP/finite-speech-receipt.txt"
