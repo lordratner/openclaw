@@ -14,6 +14,8 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Verify both PR files against the pinned target
+        run: git diff --exit-code e30c8be92e48797a1ae0878db9ed4e5ff36d8f61 -- src/gateway/server-plugin-in-process-authority.ts src/gateway/server-plugin-in-process-dispatch.continuation.test.ts
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
@@ -28,7 +30,7 @@ jobs:
           git fetch --depth=1 origin 41bc11f5663435bbea19d2124c49a7bcf1de17fd
           git show 41bc11f5663435bbea19d2124c49a7bcf1de17fd:"$owner_file" > "$owner_file"
           set +e
-          pnpm test src/gateway/server-plugin-in-process-dispatch.continuation.test.ts --maxWorkers=1 -t 'prepares owner followup only with retained live authority: current' > "$RUNNER_TEMP/base.log" 2>&1
+          pnpm test src/gateway/server-plugin-in-process-dispatch.continuation.test.ts --maxWorkers=1 -t 'applies the admitted owner followup lifetime: current' > "$RUNNER_TEMP/base.log" 2>&1
           result=$?
           set -e
           cp "$RUNNER_TEMP/head-authority.ts" "$owner_file"
