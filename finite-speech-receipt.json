@@ -1,0 +1,46 @@
+{
+  "source": "Local verification; not a GitHub Actions result. PID and workstation paths omitted.",
+  "target": "6ad3633eac437581f5438a848799832ae22eb16a",
+  "node": "24.22.2",
+  "focused": {
+    "command": "node scripts/test-projects.mts src/realtime-transcription/finite-session.test.ts src/realtime-transcription/utterance-runtime.test.ts src/realtime-transcription/websocket-session.test.ts extensions/elevenlabs/finite-runtime.test.ts extensions/elevenlabs/realtime-transcription-provider.test.ts src/plugins/registry-runtime-facades.test.ts --maxWorkers=1",
+    "files_passed": 6,
+    "tests_passed": 85
+  },
+  "gateway": {
+    "command": "node scripts/run-vitest.mjs run --config test/vitest/vitest.e2e.config.ts test/e2e/qa-lab/media/finite-transcription.e2e.test.ts --maxWorkers=1",
+    "tests_passed": 1,
+    "trace": {
+      "entry": "Gateway RPC -> loaded consumer -> typed host runtime -> bundled ElevenLabs -> WebSocket",
+      "complete": {
+        "bytes": 288000,
+        "commits": [
+          256000,
+          288000
+        ],
+        "result": {
+          "result": {
+            "supported": true,
+            "text": "First segment. Final starlight.",
+            "no_speech": false,
+            "mode": "realtime",
+            "provider": "elevenlabs",
+            "model": "scribe_v2_realtime"
+          },
+          "inputEnded": true
+        }
+      },
+      "cancellation": {
+        "bytes": 32000,
+        "commits": []
+      },
+      "connections": 2,
+      "unexpectedHttp": 0
+    },
+    "vitest_duration_seconds": 166.43
+  },
+  "full_log_sha256": {
+    "focused": "42ca7a791c3933f89fdf373cceed930c09d9789d45b20ccbf9592343246663f5",
+    "gateway": "a397760f1cf1c24748052cda75d1eed956d5515ac598581ff2874f2437bcecec"
+  }
+}
