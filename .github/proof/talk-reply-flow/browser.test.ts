@@ -122,7 +122,10 @@ const suite = createControlUiE2eSuite({
         entrypoint: ["dist/index.js"],
         config: {
           ...conf,
-          gateway: { bind: "loopback", controlUi: { enabled: true } },
+          gateway: {
+            bind: "loopback",
+            controlUi: { enabled: true, root: path.resolve("dist/control-ui") },
+          },
           update: { checkOnStart: false },
           cron: { enabled: false },
           hooks: { enabled: false },
@@ -214,13 +217,15 @@ async function postFixture(index: 0 | 1 | 2) {
 
 async function observe(page: Page, message: string, expectedLabel: boolean, image: string) {
   const { pane } = chatControls(page);
-  const bubble = pane.locator(".chat-bubble").filter({ hasText: message });
+  const matchingBubble = page.locator(".chat-bubble").filter({ hasText: message });
+  const group = pane.locator(".chat-group.user").filter({ has: matchingBubble });
+  const bubble = group.locator(matchingBubble);
   await bubble.waitFor({ state: "visible", timeout: 45_000 });
-  const group = pane.locator(".chat-group.user").filter({ has: bubble });
   expect(await group.count()).toBe(1);
   const lines = group.locator(".chat-reply-attribution");
   if (expectedLabel) {
     await lines.getByText(label, { exact: true }).waitFor();
+    expect(await lines.count()).toBe(1);
     expect(await lines.locator("a, button, [role=button], [role=link]").count()).toBe(0);
   } else {
     expect(await lines.filter({ hasText: "Reply to Nextcloud message" }).count()).toBe(0);
@@ -228,10 +233,16 @@ async function observe(page: Page, message: string, expectedLabel: boolean, imag
   expect(await pane.getByText("Reply to Nextcloud message #71", { exact: true }).count()).toBe(0);
   expect(await pane.getByText(privateMarker, { exact: false }).count()).toBe(0);
   const thread = pane.locator(".chat-thread").first();
-  const shot = await takeControlUiScreenshotFrame(page, thread, [bubble], {
-    elements: [thread],
-    animations: "disabled",
-  });
+  const shot = await takeControlUiScreenshotFrame(
+    page,
+    thread,
+    expectedLabel ? [bubble, lines] : [bubble],
+    {
+      elements: [thread],
+      scrollTo: group,
+      animations: "disabled",
+    },
+  );
   await writeFile(path.join(suite.artifactDir, image + ".png"), shot.elements[0]!.png);
 }
 
@@ -291,7 +302,10 @@ suite.define(() => {
           await page.goto(controlUiSessionUrl(suite.server.baseUrl, key));
           await waitForControlUiGatewayReady(page);
           await assertServedUi(page, suite.server.baseUrl);
-          await chatControls(page).pane.getByText(first, { exact: true }).waitFor();
+          await chatControls(page)
+            .pane.locator(".chat-group.user .chat-bubble")
+            .filter({ hasText: first })
+            .waitFor();
           await postFixture(1);
           await waitForReply("42");
           const [shown] = await history("42");
