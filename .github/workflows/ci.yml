@@ -1,47 +1,75 @@
-name: Nextcloud Talk reply indicator proof
-on:
-  workflow_dispatch:
+name: Isolated Talk reply Gateway proof
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   proof:
+    if: github.repository == 'lordratner/openclaw' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 40
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        include:
+          - stage: after
+            commit: e67478b13af5da91c2ba80c471c547294911c5a1
+          - stage: before
+            commit: b0bbc6595911abe1c49a472b76b484417a7f3267
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e67478b13af5da91c2ba80c471c547294911c5a1
-          fetch-depth: 2
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify candidate
-        run: test "$(git rev-parse HEAD)" = e67478b13af5da91c2ba80c471c547294911c5a1
-      - uses: ./.github/actions/setup-node-env
-        id: setup
+      - name: Retain only the proof driver from the workflow commit
+        run: cp .github/proof/talk-reply-flow/browser.test.ts "$RUNNER_TEMP/talk-proof.input"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          cache-mode: 'off'
-          install-bun: 'false'
-      - name: Talk ingress and recorder regressions
-        run: pnpm test extensions/nextcloud-talk/src/inbound.behavior.test.ts src/auto-reply/reply/get-reply-run.media-only.test.ts --maxWorkers=1
-      - name: Reply attribution component
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm test ui/src/pages/chat/components/chat-reply-attribution.test.ts --maxWorkers=1
-      - name: Build Control UI
-        id: build
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm --dir ui build
-      - name: Test the browser label before and after reload
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - name: Check unmodified source revision
+        env:
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          test -z "$(git status --porcelain)"
+      - uses: ./.github/actions/setup-node-env
+        with:
+          cache-mode: "off"
+      - name: Build the selected Gateway and Talk plugin and the Control UI
+        env:
+          OPENCLAW_BUNDLED_PLUGIN_BUILD_IDS: openai,nextcloud-talk
         run: |
           set -euo pipefail
-          node --import tsx scripts/ensure-playwright-chromium.mts
-          export OPENCLAW_UI_E2E_ARTIFACT_DIR="$RUNNER_TEMP/talk-reply-proof"
-          node scripts/run-vitest.mjs run --config test/vitest/vitest.ui-e2e.config.ts --configLoader runner ui/src/e2e/chat-reply-attribution.e2e.test.ts -t 'keeps a Talk parent label' --maxWorkers=1
-          test -n "$(find "$OPENCLAW_UI_E2E_ARTIFACT_DIR" -name talk-reply.png -print -quit)"
-      - name: Upload synthetic Talk screenshot
-        if: success() || failure()
+          node --import ./scripts/tsx.mjs scripts/build-all.mts qaRuntime
+          pnpm --dir ui build
+          test -f dist/index.js
+          test -e dist/extensions/nextcloud-talk/openclaw.plugin.json
+          test -f dist/control-ui/index.html
+          git diff --exit-code -- src/ extensions/nextcloud-talk/src/ ui/src/
+      - name: Exercise the real Gateway; collect only fixture screenshots and selected metadata
+        env:
+          TALK_FLOW_STAGE: ${{ matrix.stage }}
+          OPENCLAW_E2E_USE_PREBUILT_DIST: "1"
+        run: |
+          set -euo pipefail
+          node --import ./scripts/tsx.mjs scripts/ensure-playwright-chromium.mts --require-playwright-chromium
+          export OPENCLAW_UI_E2E_ARTIFACT_DIR="$RUNNER_TEMP/talk-flow"
+          driver=ui/src/e2e/talk-reply-flow.real-gateway.e2e.test.ts
+          test ! -e "$driver"
+          cp "$RUNNER_TEMP/talk-proof.input" "$driver"
+          node scripts/run-vitest.mjs run --config test/vitest/vitest.ui-e2e.config.ts --configLoader runner "$driver" --maxWorkers=1
+          for file in visible.png reload.png withheld.png receipt.json; do
+            test "$(find "$OPENCLAW_UI_E2E_ARTIFACT_DIR" -name "$TALK_FLOW_STAGE-$file" | wc -l)" -eq 1
+          done
+      - name: Upload only the reviewed evidence types
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: talk-reply-e67478b13a
-          path: ${{ runner.temp }}/talk-reply-proof/**/talk-reply.png
-          if-no-files-found: warn
+          name: talk-flow-${{ matrix.stage }}-${{ matrix.commit }}
+          path: |
+            ${{ runner.temp }}/talk-flow/**/${{ matrix.stage }}-visible.png
+            ${{ runner.temp }}/talk-flow/**/${{ matrix.stage }}-reload.png
+            ${{ runner.temp }}/talk-flow/**/${{ matrix.stage }}-withheld.png
+            ${{ runner.temp }}/talk-flow/**/${{ matrix.stage }}-receipt.json
+          if-no-files-found: error
           retention-days: 7
