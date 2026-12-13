@@ -47,7 +47,7 @@ import {
 } from "./gateway.sessions-send-provenance.transport.test-support.js";
 import type { GatewayRequestContext } from "./server-methods/types.js";
 import { disconnectGatewayClient, startGatewayWithClient } from "./test-helpers.e2e.js";
-import { buildMockOpenAiResponsesProvider } from "./test-openai-responses-model.js";
+
 
 const tempDirs = useAutoCleanupTempDirTracker((cleanup) =>
   afterAll(async () => {
@@ -411,13 +411,24 @@ beforeAll(async () => {
   );
   const endpoint = await startProviderAndSink();
   const sinkPlugin = await writeSinkPlugin(workspace, `${endpoint}/sink`);
-  const provider = buildMockOpenAiResponsesProvider(`${endpoint}/v1`, "proof-model");
+  const provider = {
+    providerId: "localproof",
+    modelRef: "localproof/qwen3-4b",
+    config: {
+      api: "openai-completions" as const,
+      baseUrl: "http://127.0.0.1:18088/v1",
+      apiKey: "isolated-fixture",
+      agentRuntime: { id: "openclaw" as const },
+      models: [{ id: "qwen3-4b", name: "Qwen3-4B", input: ["text" as const], reasoning: false, contextWindow: 32768, maxTokens: 1024, compat: { supportsDeveloperRole: false, supportsStore: false } }],
+    },
+  };
   const cfg: OpenClawConfig = {
     agents: {
       ownership: "explicit",
       defaults: {
         workspace,
         skipBootstrap: true,
+        timeoutSeconds: 540,
         skills: [],
         model: { primary: provider.modelRef },
         models: { [provider.modelRef]: { params: { transport: "sse", openaiWsWarmup: false } } },
@@ -458,6 +469,7 @@ beforeAll(async () => {
     },
     tools: {
       profile: "messaging",
+      allow: ["sessions_spawn", "sessions_send", "message", "sessions_yield"],
       toolSearch: false,
       codeMode: false,
       toolsBySender: { "id:guest": { deny: ["message"] } },
