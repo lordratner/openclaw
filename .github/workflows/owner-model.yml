@@ -1,0 +1,50 @@
+name: Owner followup with local Qwen3
+on:
+  push:
+    branches: [proof/owner-model-4a807c60250e]
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check that only the synthetic harness differs
+        run: |
+          test "$(git rev-parse HEAD^)" = "4a807c60250e162f8bccc34c013727be9b95ae42"
+          git diff --exit-code HEAD^ HEAD -- . ':(exclude).github/workflows/owner-model.yml' ':(exclude)src/gateway/gateway.owner-child-followup-live.e2e.test.ts' ':(exclude)src/gateway/gateway.sessions-send-provenance.test-support.ts'
+      - uses: ./.github/actions/setup-node-env
+        with:
+          cache-mode: 'off'
+          install-bun: 'false'
+      - name: Fetch pinned public CPU runtime and model
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 2 -fsSL --max-time 120 'https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz' -o llama.tgz
+          echo '9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b  llama.tgz' | sha256sum --check
+          mkdir llama
+          tar -xz -C llama --strip-components=1 -f llama.tgz
+          curl --retry 2 -fsSL --max-time 480 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf' -o model.gguf
+          echo '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5  model.gguf' | sha256sum --check
+      - name: Exercise actual local inference and authenticated requester delivery
+        env:
+          OPENCLAW_OWNER_FOLLOWUP_LIVE_MODEL: qwen3-4b
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          LD_LIBRARY_PATH="$RUNNER_TEMP/llama" ./llama/llama-server -m model.gguf --alias qwen3-4b --host 127.0.0.1 --port 18088 -ngl 0 -c 32768 -np 1 --jinja --reasoning off --temp 0 --seed 13 >server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; grep -E "prompt eval time|POST /v1/chat/completions|eval time" "$RUNNER_TEMP/server.log" | tail -40 || true' EXIT
+          for i in {1..90}; do
+            if curl -fs http://127.0.0.1:18088/health; then break; fi
+            kill -0 "$pid" || { tail -10 server.log; exit 1; }
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18088/health
+          cd "$GITHUB_WORKSPACE"
+          pnpm test:e2e:gateway src/gateway/gateway.owner-child-followup-live.e2e.test.ts --maxWorkers=1 --testTimeout=1800000
+          grep -q "POST /v1/chat/completions" "$RUNNER_TEMP/server.log"
