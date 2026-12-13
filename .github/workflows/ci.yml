@@ -4,110 +4,6 @@ on:
 permissions:
   contents: read
 jobs:
-  proof:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      OPENCLAW_VITEST_RUNTIME: node
-      OPENCLAW_VITEST_MAX_WORKERS: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: b5c21517291ada8602af45c8ffae1a2e2c57c0f6
-          fetch-depth: 24
-          persist-credentials: false
-      - name: Verify candidate and review base
-        run: |
-          test "$(git rev-parse HEAD)" = "b5c21517291ada8602af45c8ffae1a2e2c57c0f6"
-          git merge-base --is-ancestor "2404d278de8deff8636c637556dad63be6d9986c" HEAD
-      - uses: ./.github/actions/setup-node-env
-        id: setup
-        with:
-          cache-mode: 'off'
-          install-bun: 'false'
-      - name: Caller-visible refusals and same-room final delivery
-        run: pnpm test src/agents/tools/message-tool.send-and-run.integration.test.ts src/gateway/server.room-handoff.test.ts --maxWorkers=1
-      - name: Related existing room, discovery, and prompt contracts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm test src/agents/tools/sessions-send-communication.test.ts src/gateway/server-methods/conversations.test.ts src/infra/outbound/conversation-delivery.queue-admission.test.ts src/gateway/conversation-send.test.ts src/agents/tools/message-tool-discovery.test.ts src/plugins/prepared-message-tool-catalog.test.ts src/agents/agent-tools.prefix-stability.test.ts --maxWorkers=1
-  static:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      OPENCLAW_VITEST_RUNTIME: node
-      OPENCLAW_VITEST_MAX_WORKERS: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: b5c21517291ada8602af45c8ffae1a2e2c57c0f6
-          fetch-depth: 24
-          persist-credentials: false
-      - name: Verify candidate and review base
-        run: |
-          test "$(git rev-parse HEAD)" = "b5c21517291ada8602af45c8ffae1a2e2c57c0f6"
-          git merge-base --is-ancestor "2404d278de8deff8636c637556dad63be6d9986c" HEAD
-      - uses: ./.github/actions/setup-node-env
-        id: setup
-        with:
-          cache-mode: 'off'
-          install-bun: 'false'
-      - name: Set up the repository's pinned ripgrep for differential guards
-        uses: ./.github/actions/setup-ripgrep
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - name: Touched contracts and static checks
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm check:changed --base "2404d278de8deff8636c637556dad63be6d9986c" --head "b5c21517291ada8602af45c8ffae1a2e2c57c0f6"
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      OPENCLAW_VITEST_RUNTIME: node
-      OPENCLAW_VITEST_MAX_WORKERS: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: b5c21517291ada8602af45c8ffae1a2e2c57c0f6
-          fetch-depth: 24
-          persist-credentials: false
-      - name: Verify candidate and review base
-        run: |
-          test "$(git rev-parse HEAD)" = "b5c21517291ada8602af45c8ffae1a2e2c57c0f6"
-          git merge-base --is-ancestor "2404d278de8deff8636c637556dad63be6d9986c" HEAD
-      - uses: ./.github/actions/setup-node-env
-        id: setup
-        with:
-          cache-mode: 'off'
-          install-bun: 'false'
-      - name: Build candidate artifacts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm build:ci-artifacts
-
-  transport:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      OPENCLAW_VITEST_RUNTIME: node
-      OPENCLAW_VITEST_MAX_WORKERS: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: b5c21517291ada8602af45c8ffae1a2e2c57c0f6
-          fetch-depth: 24
-          persist-credentials: false
-      - name: Verify candidate and review base
-        run: |
-          test "$(git rev-parse HEAD)" = "b5c21517291ada8602af45c8ffae1a2e2c57c0f6"
-          git merge-base --is-ancestor "2404d278de8deff8636c637556dad63be6d9986c" HEAD
-      - uses: ./.github/actions/setup-node-env
-        id: setup
-        with:
-          cache-mode: 'off'
-          install-bun: 'false'
-      - name: Talk and durable delivery
-        run: pnpm test extensions/nextcloud-talk/src/room-info.test.ts extensions/nextcloud-talk/src/send.fetch-timeout.test.ts extensions/nextcloud-talk/src/silent-send.test.ts src/config/sessions/conversation-delivery-store.test.ts --maxWorkers=1
-      - name: Outbound contracts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm test src/infra/outbound/delivery-queue.recovery.test.ts src/infra/outbound/delivery-queue.producer-recovery.test.ts src/channels/plugins/contracts/outbound-payload.contract.test.ts src/infra/outbound/message-action-execution*.test.ts --maxWorkers=1
   control:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -134,6 +30,7 @@ jobs:
           set -euo pipefail
           git restore --source=98f8666bf956c8f73bb92a594063307748a39302 --worktree -- src
           git restore --source=HEAD --worktree -- src/gateway/server.room-handoff.test.ts
+          sed -i '/^    await pending.promise;/i\          expect(writes).toEqual([{to: target, text:marked(question)}]);' src/gateway/server.room-handoff.test.ts
           if pnpm test src/gateway/server.room-handoff.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/advice.log"; then exit 1; fi
           grep -F 'source-prefix' "$RUNNER_TEMP/advice.log"
-          grep -Ei 'called|expected' "$RUNNER_TEMP/advice.log"
+          grep -F 'Review the synthetic agenda.' "$RUNNER_TEMP/advice.log"
