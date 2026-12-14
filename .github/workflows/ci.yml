@@ -1,19 +1,23 @@
-name: Handoff base unused exports
+name: Handoff integration unused exports
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  unmodified-base:
+  preview-only:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ffe90479357c9b3db02a25f730593b8cbc32802f
+          repository: openclaw/openclaw
+          ref: c8ae23700d407b0d2ea8d354623712b4b68ce693
           fetch-depth: 2
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = ffe90479357c9b3db02a25f730593b8cbc32802f
+      - run: |
+          test "$(git rev-parse HEAD)" = c8ae23700d407b0d2ea8d354623712b4b68ce693
+          test "$(git rev-parse HEAD^1)" = af860ce5b9e8c81014c4a7987bd5877f3d180c0d
+          test "$(git rev-parse HEAD^2)" = 944edff8274bee136243da44184cbf7d17686acc
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
