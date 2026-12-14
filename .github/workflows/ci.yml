@@ -13,10 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5da00162c4c9a7247804496783718e8d4f44dd7d
+          ref: 712e7f513f132aa6f050ef3134f66314adf1be82
           fetch-depth: 80
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 5da00162c4c9a7247804496783718e8d4f44dd7d && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
+      - run: test "$(git rev-parse HEAD)" = 712e7f513f132aa6f050ef3134f66314adf1be82 && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
@@ -33,10 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5da00162c4c9a7247804496783718e8d4f44dd7d
+          ref: 712e7f513f132aa6f050ef3134f66314adf1be82
           fetch-depth: 80
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 5da00162c4c9a7247804496783718e8d4f44dd7d && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
+      - run: test "$(git rev-parse HEAD)" = 712e7f513f132aa6f050ef3134f66314adf1be82 && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
@@ -53,17 +53,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5da00162c4c9a7247804496783718e8d4f44dd7d
+          ref: 712e7f513f132aa6f050ef3134f66314adf1be82
           fetch-depth: 80
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 5da00162c4c9a7247804496783718e8d4f44dd7d && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
+      - run: test "$(git rev-parse HEAD)" = 712e7f513f132aa6f050ef3134f66314adf1be82 && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
           cache-mode: 'off'
       - uses: ./.github/actions/setup-ripgrep
       - run: |
-          pnpm check:changed --base ffe90479357c9b3db02a25f730593b8cbc32802f --head 5da00162c4c9a7247804496783718e8d4f44dd7d
+          pnpm check:changed --base ffe90479357c9b3db02a25f730593b8cbc32802f --head 712e7f513f132aa6f050ef3134f66314adf1be82
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 105
@@ -73,10 +73,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5da00162c4c9a7247804496783718e8d4f44dd7d
+          ref: 712e7f513f132aa6f050ef3134f66314adf1be82
           fetch-depth: 80
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 5da00162c4c9a7247804496783718e8d4f44dd7d && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
+      - run: test "$(git rev-parse HEAD)" = 712e7f513f132aa6f050ef3134f66314adf1be82 && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
@@ -93,10 +93,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5da00162c4c9a7247804496783718e8d4f44dd7d
+          ref: 712e7f513f132aa6f050ef3134f66314adf1be82
           fetch-depth: 80
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 5da00162c4c9a7247804496783718e8d4f44dd7d && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
+      - run: test "$(git rev-parse HEAD)" = 712e7f513f132aa6f050ef3134f66314adf1be82 && git diff --check ffe90479357c9b3db02a25f730593b8cbc32802f HEAD
       - uses: ./.github/actions/setup-node-env
         with:
           install-bun: 'false'
@@ -104,6 +104,7 @@ jobs:
       - uses: ./.github/actions/setup-ripgrep
       - run: |
           set -euo pipefail
-          git restore --source=a523e87a73e225078b8f62a67d622f7cc908b158 --worktree -- extensions/nextcloud-talk/src/send.ts
-          if pnpm test extensions/nextcloud-talk/src/send.fetch-timeout.test.ts -t 'scopes Talk failure metadata' --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/control.log"; then exit 1; fi
-          grep -Ei 'AssertionError: expected .*not to have property|AssertionError: expected .*to not have property' "$RUNNER_TEMP/control.log"
+          git restore --source=5da00162c4c9a7247804496783718e8d4f44dd7d --worktree -- src/infra/outbound/message-action-send.ts src/infra/outbound/deliver-core.ts
+          if pnpm test src/infra/outbound/message-action-send.core.test.ts -t 'reply parent only for run' --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/control.log"; then exit 1; fi
+          grep -F 'instead of rejecting' "$RUNNER_TEMP/control.log"
+          grep -F '4 failed' "$RUNNER_TEMP/control.log"
