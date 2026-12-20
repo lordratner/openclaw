@@ -1,0 +1,41 @@
+name: Talk route canary package 228864
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 21bdbecc88dda2af95bd392973b41fe961d40f81
+          persist-credentials: false
+      - name: Verify candidate source
+        run: test "$(git rev-parse HEAD)" = 21bdbecc88dda2af95bd392973b41fe961d40f81 && test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: 'false'
+          cache-mode: 'off'
+      - uses: ./.github/actions/setup-ripgrep
+      - name: Build and package exact PR head
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          set -euo pipefail
+          pnpm build:ci-artifacts
+          node scripts/package-openclaw-for-docker.mjs --skip-build --allow-unreleased-changelog --output-dir "$RUNNER_TEMP/talk-route-proof" --output-name openclaw-candidate.tgz
+          cd "$RUNNER_TEMP/talk-route-proof"
+          printf '%s\n' '21bdbecc88dda2af95bd392973b41fe961d40f81' > source-sha.txt
+          sha256sum openclaw-candidate.tgz > sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: talk-route-228864-21bdbecc88dda2af95bd392973b41fe961d40f81
+          path: |
+            ${{ runner.temp }}/talk-route-proof/openclaw-candidate.tgz
+            ${{ runner.temp }}/talk-route-proof/source-sha.txt
+            ${{ runner.temp }}/talk-route-proof/sha256.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
