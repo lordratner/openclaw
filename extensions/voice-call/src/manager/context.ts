@@ -13,6 +13,19 @@ type TranscriptWaiter = {
   turnToken?: string;
 };
 
+export const heldTelnyxProviders = new WeakMap<CallRecord, VoiceCallProvider>();
+
+export function matchesRecoveryAccount(
+  provider: VoiceCallProvider | null,
+  call: CallRecord,
+): boolean {
+  return (
+    provider?.name === call.provider &&
+    Boolean(provider.recoveryAccount) &&
+    provider.recoveryAccount === call.metadata?.recoveryAccount
+  );
+}
+
 export type CallManagerContext = {
   activeCalls: Map<CallId, CallRecord>;
   providerCallIdMap: Map<string, CallId>;
@@ -25,7 +38,8 @@ export type CallManagerContext = {
   stateRuntime?: VoiceCallStateRuntime["state"];
   webhookUrl: string | null;
   mutationQueue: KeyedAsyncQueue;
-  pendingCallAdmissions: Set<CallId>;
+  pendingCallAdmissions: Map<CallId, CallRecord | null>;
+  reconcileInterrupted?: (call: CallRecord) => void;
   trackCallWork: (work: Promise<unknown>) => void;
   isStopping: () => boolean;
   activeTurnCalls: Set<CallId>;

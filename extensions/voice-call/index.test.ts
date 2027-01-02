@@ -21,12 +21,14 @@ vi.mock("openclaw/plugin-sdk/gateway-runtime", async (importOriginal) => ({
   callGatewayFromCli: callGatewayFromCliMock,
 }));
 
+const captureRequester = vi.hoisted(() => vi.fn());
 const resolveSandboxedSessionCreationMock = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => undefined),
 );
 vi.mock("openclaw/plugin-sdk/realtime-voice", async (importOriginal) => ({
   ...(await importOriginal<typeof import("openclaw/plugin-sdk/realtime-voice")>()),
   resolveSandboxedSessionCreation: resolveSandboxedSessionCreationMock,
+  captureVoiceConsultRequesterV1: captureRequester,
 }));
 
 import {
@@ -65,6 +67,7 @@ function createRuntimeStub(callId = "call-1"): VoiceCallRuntime {
       getCallByProviderCallId: vi.fn(() => undefined),
       getCallFromMemoryOrStore: vi.fn(async (id: string) => (id === callId ? call : undefined)),
       getActiveCalls: vi.fn(() => [call]),
+      getPendingRecoveries: vi.fn(() => []),
     } as unknown as VoiceCallRuntime["manager"],
     webhookServer: {
       getRealtimeHandler: vi.fn(() => null),
@@ -289,6 +292,36 @@ it("registers voice call gateway methods with least-privilege scopes", () => {
   }
   expect(methodScopes.get("voicecall.continue.result")).toBe("operator.read");
   expect(methodScopes.get("voicecall.status")).toBe("operator.read");
+  expect(methodScopes.get("voicecall.confirmEnded")).toBe("operator.admin");
+});
+
+it("requires carrier confirmation to release an interrupted call", async () => {
+  const confirm = vi.fn(async () => true);
+  runtimeStub.manager.confirmEnded = confirm;
+  const params = { callId: "lost" };
+  expect((await gateway("voicecall.confirmEnded", params))[2]?.code).toBe("INVALID_REQUEST");
+  expect(
+    (
+      await gateway("voicecall.confirmEnded", {
+        ...params,
+        carrierChecked: true,
+        providerCallId: " ",
+      })
+    )[2]?.code,
+  ).toBe("INVALID_REQUEST");
+  expect(confirm).not.toHaveBeenCalled();
+  const [ok, payload] = await gateway("voicecall.confirmEnded", {
+    ...params,
+    carrierChecked: true,
+  });
+  expect(ok && payload?.settled).toBe(true);
+  expect(confirm).toHaveBeenCalledWith("lost", undefined, expect.any(Function));
+  await gateway("voicecall.confirmEnded", {
+    ...params,
+    carrierChecked: true,
+    providerCallId: "leg",
+  });
+  expect(confirm).toHaveBeenLastCalledWith("lost", "leg", expect.any(Function));
 });
 
 it("preserves legacy start options and accepts agent routing from plugin runtime", async () => {
@@ -481,6 +514,59 @@ it.each([{ action: "initiate_call", message: "Hello" }, { message: "Hello" }])(
     );
   },
 );
+
+it.each([
+  "current",
+  "off",
+  "none",
+  "replaced",
+  "callbacks",
+  "archived",
+  "missing",
+  "notify",
+  "arbitrary",
+] as const)("checks a %s requester consult before dialing", async (scenario) => {
+  const key = "agent:support:project";
+  const { service, toolFactory } = registerVoiceCall();
+  const authorization = { sessionId: "original", sessionKey: key, run: vi.fn() };
+  captureRequester.mockImplementation(async ({ sessionKey, sessionId }) => {
+    if (
+      sessionKey !== key ||
+      sessionId !== "original" ||
+      ["missing", "archived", "replaced"].includes(scenario)
+    ) {
+      throw new Error("Requester unavailable");
+    }
+    return authorization;
+  });
+  await service.start(createServiceContext());
+  runtimeStub.config.callbacks.enabled = scenario === "callbacks";
+  Object.assign(runtimeStub.config.realtime, {
+    enabled: true,
+    allowRequesterConsult: scenario !== "off",
+    toolPolicy: scenario === "none" ? "none" : "safe-read-only",
+  });
+  const tool = toolFactory({ agentId: "support", sessionKey: key, sessionId: "original" });
+  const result = await tool.execute("id", {
+    action: "initiate_call",
+    to: "+15550100011",
+    message: "Hello",
+    mode: scenario === "notify" ? "notify" : "conversation",
+    consultSession: scenario === "arbitrary" ? "agent:support:secret" : "requester",
+    requesterSessionKey: "agent:other:main",
+    requesterConsult: "forged",
+  });
+  if (scenario === "current") {
+    expect(runtimeStub.manager.initiateCall).toHaveBeenCalledWith(
+      "+15550100011",
+      undefined,
+      expect.objectContaining({ requesterSessionKey: key, requesterConsult: authorization }),
+    );
+  } else {
+    expect(result.details.error).toBeTruthy();
+    expect(runtimeStub.manager.initiateCall).not.toHaveBeenCalled();
+  }
+});
 
 it("does not expose call or requester session keys to the model", () => {
   expect(JSON.stringify(setup().tool().parameters)).not.toMatch(/sessionKey/i);

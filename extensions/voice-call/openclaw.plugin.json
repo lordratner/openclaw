@@ -199,6 +199,11 @@
       "help": "Choose inbound and outbound consult sessions by remote E.164 number. Set both directions on *. Shared sessions can disclose earlier conversations.",
       "advanced": true
     },
+    "realtime.allowRequesterConsult": {
+      "label": "Allow Outbound Requester Consults",
+      "help": "Allow a voice_call conversation to consult the chat placing it. That chat may contain private information. Off by default.",
+      "advanced": true
+    },
     "realtime.inboundConsultSessionKey": {
       "label": "Inbound Consult Session Key",
       "help": "Use an existing session of the routed agent for inbound realtime consults. Does not apply to callbacks or outbound calls.",
@@ -901,6 +906,9 @@
               }
             },
             "additionalProperties": false
+          },
+          "allowRequesterConsult": {
+            "type": "boolean"
           },
           "inboundConsultSessionKey": {
             "type": "string",

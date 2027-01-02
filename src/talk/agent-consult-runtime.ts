@@ -239,6 +239,7 @@ function assertRealtimeVoiceConsultNotInterrupted(
 
 type ConsultRealtimeVoiceAgentParams = SessionWorkTargetOptions & {
   bootstrapContextMode?: "none";
+  expectedLifecycleRevision?: string | null;
   cfg: OpenClawConfig;
   agentRuntime: RealtimeVoiceAgentConsultRuntime;
   logger: Pick<RuntimeLogger, "warn">;
@@ -362,7 +363,16 @@ async function runRealtimeVoiceAgentConsult(
     readConsistency: "latest",
   });
   const target = captureSessionWorkTarget(params);
-  target?.assertAvailable(params.sessionKey, initialSessionEntry);
+  const assertTarget = (entry: SessionEntry | null | undefined) => {
+    target?.assertAvailable(params.sessionKey, entry);
+    if (
+      params.expectedLifecycleRevision !== undefined &&
+      (entry?.lifecycleRevision ?? null) !== params.expectedLifecycleRevision
+    ) {
+      throw new Error(formatSessionWorkStartChange(params.sessionKey, "session replaced"));
+    }
+  };
+  assertTarget(initialSessionEntry);
   const resolvedDeliveryContext =
     (await (async () => {
       const { cfg, agentRuntime, sessionKey, spawnedBy } = params;
@@ -447,6 +457,7 @@ async function runRealtimeVoiceAgentConsult(
         sessionKey: params.sessionKey,
         readConsistency: "latest",
       });
+      assertTarget(currentEntry);
       const change = initialSessionEntry
         ? !currentEntry
           ? "session removed"
@@ -494,6 +505,10 @@ async function runRealtimeVoiceAgentConsult(
       }
 
       const sessionEntry = await (async () => {
+        if (target && params.expectedLifecycleRevision !== undefined && initialSessionEntry) {
+          assertTarget(initialSessionEntry);
+          return initialSessionEntry;
+        }
         if (
           runsAgentTurn &&
           params.bootstrapContextMode === "none" &&
@@ -587,7 +602,7 @@ async function runRealtimeVoiceAgentConsult(
             },
           },
           prepare: (entry) => {
-            target?.assertAvailable(params.sessionKey, entry);
+            assertTarget(entry);
             if (entry.sessionId?.trim()) {
               return { ...deliveryFields, updatedAt: now };
             }
@@ -639,8 +654,7 @@ async function runRealtimeVoiceAgentConsult(
         abortSignal.throwIfAborted();
         await assertConsultModelSelectionUnlocked(modelLockParams);
         if (target) {
-          target.assertAvailable(
-            params.sessionKey,
+          assertTarget(
             await params.agentRuntime.session.getSessionEntryAsync({
               agentId,
               storePath,
@@ -658,7 +672,10 @@ async function runRealtimeVoiceAgentConsult(
               agentId,
               sessionKey: params.sessionKey,
               ...(target ? { sessionId: target.requiredSessionId } : {}),
-              messageProvider: toolAuthorityOverlay.messageProvider,
+              messageProvider:
+                params.expectedLifecycleRevision !== undefined
+                  ? params.messageProvider
+                  : toolAuthorityOverlay.messageProvider,
               runContext: {
                 senderId: params.senderId ?? undefined,
                 accountId: toolAuthorityOverlay.agentAccountId,

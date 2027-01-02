@@ -28,6 +28,8 @@ type CallRecordEventMeta = {
   byteLength: number;
   persistedAt?: number;
   sequence?: number;
+  requesterCallId?: string;
+  settled?: boolean;
 };
 
 type CallRecordEventChunk = {
@@ -149,6 +151,10 @@ function prepareVoiceCallRecordForStorage(call: CallRecord): string {
     {
       transcript: [],
       metadata: {
+        ...(boundedCall.metadata?.requesterConsult === true && {
+          requesterConsult: true,
+          recoveryAccount: boundedCall.metadata.recoveryAccount,
+        }),
         voiceCallPersistence: {
           transcriptTruncated: true,
           originalTranscriptEntries: transcriptEntries,
@@ -180,7 +186,14 @@ function encodeCallRecordEvent(call: CallRecord) {
     );
   }
   return {
-    meta: { chunkCount, byteLength: buffer.byteLength },
+    meta: {
+      chunkCount,
+      byteLength: buffer.byteLength,
+      ...(call.metadata?.requesterConsult === true && {
+        requesterCallId: call.callId,
+        settled: TerminalStates.has(call.state),
+      }),
+    },
     chunk(index: number): CallRecordEventChunk {
       const chunk = buffer.subarray(
         index * RAW_CALL_RECORD_CHUNK_BYTES,
@@ -204,7 +217,17 @@ async function pruneCallRecordEvents(
     return;
   }
   const sorted = rows.toSorted(compareCallRecordOrder);
-  for (const row of sorted.slice(0, rows.length - retainedLimit)) {
+  const latest = new Map<string, CallRecordEventRow>();
+  for (const row of sorted) {
+    if (row.value?.requesterCallId) {
+      latest.set(row.value.requesterCallId, row);
+    }
+  }
+  const removable = sorted.filter((row) => {
+    const id = row.value?.requesterCallId;
+    return !id || row.value?.settled || latest.get(id) !== row;
+  });
+  for (const row of removable.slice(0, rows.length - retainedLimit)) {
     await stores.events.delete(row.key);
     for (let index = 0; index < row.value?.chunkCount; index += 1) {
       await stores.chunks.delete(buildChunkKey(row.key, index));
@@ -241,7 +264,11 @@ function readCallRecordEvent(
   }
   const serialized = Buffer.concat(chunks, meta.byteLength).toString("utf8");
   try {
-    return CallRecordSchema.parse(JSON.parse(serialized));
+    const call = CallRecordSchema.parse(JSON.parse(serialized));
+    if (call.metadata?.requesterConsult === true && call.to.startsWith("tel:")) {
+      call.to = call.to.slice(4);
+    }
+    return call;
   } catch {
     return null;
   }
@@ -305,16 +332,61 @@ export async function persistCallRecord(
     const stores = createCallRecordStateStores(storePath, stateRuntime);
     const order = nextCallRecordOrder();
     const eventKey = `event:${order.persistedAt.toString(36)}:${String(order.sequence).padStart(6, "0")}:${randomUUID()}`;
-    const encoded = encodeCallRecordEvent(call);
-    for (let index = 0; index < encoded.meta.chunkCount; index += 1) {
-      await stores.chunks.register(buildChunkKey(eventKey, index), encoded.chunk(index));
-    }
-    if (options?.assertCurrent) {
-      await pruneCallRecordEvents(stores, 1);
+    const encoded = encodeCallRecordEvent(
+      call.metadata?.requesterConsult === true
+        ? {
+            ...call,
+            // Released readers admit callbacks by bare E.164 equality. Keep the
+            // carrier ID searchable, but store requester destinations as tel URIs.
+            to: `tel:${call.to}`,
+            agentId: undefined,
+            sessionKey: undefined,
+            metadata: {
+              ...call.metadata,
+              reportAgentId: call.agentId ?? call.metadata.reportAgentId,
+              reportSessionKey: call.metadata.requesterSessionKey ?? call.metadata.reportSessionKey,
+              requesterSessionKey: undefined,
+              originRequesterSessionKey: undefined,
+            },
+          }
+        : call,
+    );
+    const prePrune = options?.assertCurrent && !encoded.meta.requesterCallId;
+    try {
+      for (let index = 0; index < encoded.meta.chunkCount; index += 1) {
+        await stores.chunks.register(buildChunkKey(eventKey, index), encoded.chunk(index), options);
+      }
+      if (prePrune) {
+        await pruneCallRecordEvents(stores, 1);
+      }
       await stores.events.register(eventKey, { ...encoded.meta, ...order }, options);
-    } else {
-      await stores.events.register(eventKey, { ...encoded.meta, ...order });
-      await pruneCallRecordEvents(stores);
+    } catch (error) {
+      if (encoded.meta.requesterCallId) {
+        try {
+          if (!(await stores.events.lookup(eventKey))) {
+            for (let index = 0; index < encoded.meta.chunkCount; index += 1) {
+              await stores.chunks.delete(buildChunkKey(eventKey, index));
+            }
+          }
+        } catch {
+          console.warn(
+            "[voice-call] Could not verify cleanup of an unpublished requester snapshot.",
+          );
+        }
+      }
+      throw error;
+    }
+    if (!prePrune) {
+      try {
+        await pruneCallRecordEvents(stores);
+      } catch (error) {
+        if (!encoded.meta.requesterCallId) {
+          throw error;
+        }
+        console.warn(
+          "[voice-call] Requester snapshot saved; history cleanup deferred until the next write.",
+        );
+      }
     }
   } catch (err) {
     console.error("[voice-call] Failed to persist call record:", err);
