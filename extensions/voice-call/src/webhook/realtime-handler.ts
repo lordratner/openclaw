@@ -755,6 +755,7 @@ export class RealtimeCallHandler {
       sessionPolicy.canConsult &&
       !route.pinnedKey &&
       !route.scope &&
+      callRecord.metadata?.requesterConsult === undefined &&
       this.config.fastContext.enabled &&
       this.config.fastContext.sources.includes("sessions") &&
       (callRecord.direction === "outbound" ||
